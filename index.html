@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI To‑Do — Minimal, Fast, Offline</title>
+  <style>
+    :root{
+      --bg:#0f172a;        /* slate-900 */
+      --card:#111827;      /* gray-900 */
+      --ink:#e5e7eb;       /* gray-200 */
+      --muted:#94a3b8;     /* slate-400 */
+      --accent:#22c55e;    /* green-500 */
+      --accent-2:#3b82f6;  /* blue-500 */
+      --danger:#ef4444;    /* red-500 */
+      --warn:#f59e0b;      /* amber-500 */
+      --chip:#1f2937;      /* gray-800 */
+      --border:#1f2937;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+      --rad:18px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background:linear-gradient(160deg,#0b1226,#0f172a 30%,#0b1226);
+      color:var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Inter, "Helvetica Neue", Arial;
+    }
+    .wrap{max-width:980px;margin:40px auto;padding:0 18px}
+    header{
+      display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;
+    }
+    h1{font-size:28px;margin:0;letter-spacing:.3px}
+    .sub{color:var(--muted); font-size:14px}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .card{
+      background:var(--card); border:1px solid var(--border); border-radius:var(--rad); box-shadow:var(--shadow);
+      padding:16px;
+    }
+    .input, select, .btn, textarea{
+      background:#0b1021; color:var(--ink);
+      border:1px solid var(--border); border-radius:12px; padding:12px 12px; outline:none;
+    }
+    .input:focus, select:focus, textarea:focus{border-color:#334155}
+    .btn{
+      cursor:pointer; font-weight:600; transition:transform .06s ease, opacity .2s ease;
+    }
+    .btn:hover{transform:translateY(-1px)}
+    .btn.primary{background:linear-gradient(135deg,var(--accent),#16a34a); border:none}
+    .btn.alt{background:linear-gradient(135deg,var(--accent-2),#2563eb); border:none}
+    .btn.ghost{background:#0b1021}
+    .btn.danger{background:linear-gradient(135deg,var(--danger),#b91c1c); border:none}
+    .btn.warn{background:linear-gradient(135deg,var(--warn),#b45309); border:none}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+    .filters{display:flex;gap:8px;flex-wrap:wrap}
+    .pill{padding:8px 10px;border-radius:999px;background:var(--chip);border:1px solid var(--border);color:var(--ink);cursor:pointer;font-size:12px}
+    .pill.active{background:#0b1021;border-color:#334155}
+    .grid{display:grid;grid-template-columns:1.4fr .8fr;gap:14px}
+    @media (max-width:860px){.grid{grid-template-columns:1fr}}
+    ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+    li.task{
+      display:grid; grid-template-columns: 28px 1fr auto; gap:10px; align-items:start;
+      background:#0b1021; border:1px solid var(--border); border-radius:14px; padding:10px 12px;
+    }
+    li.task.done{opacity:.7}
+    .title{font-weight:600}
+    .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;color:var(--muted);font-size:12px}
+    .chip{background:var(--chip);border:1px solid var(--border);border-radius:999px;padding:4px 8px}
+    .actions{display:flex;gap:6px}
+    .hide{display:none}
+    .footer{margin-top:22px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+    .kbd{border:1px solid var(--border);background:#0b1021;border-radius:6px;padding:2px 6px}
+    .muted{color:var(--muted)}
+    textarea{width:100%;min-height:120px;resize:vertical}
+    .link{color:#93c5fd;text-decoration:none}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>AI To‑Do</h1>
+        <div class="sub">Minimal, fast, offline to‑do with on‑device “AI planner” (no servers, your data stays in your browser).</div>
+      </div>
+      <div class="toolbar">
+        <button class="btn alt" id="aiPlannerBtn">✨ AI Plan</button>
+        <button class="btn ghost" id="exportBtn">Export</button>
+        <label class="btn ghost" for="importFile">Import</label>
+        <input id="importFile" type="file" accept="application/json" class="hide">
+        <button class="btn danger" id="clearAllBtn">Clear</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="row" style="gap:8px">
+        <input id="newTitle" class="input" placeholder="What needs to be done?" style="flex:2;min-width:200px">
+        <input id="newDue" class="input" type="date" style="width:160px">
+        <select id="newPriority" class="input" style="width:140px">
+          <option value="normal">Priority: Normal</option>
+          <option value="high">Priority: High</option>
+          <option value="low">Priority: Low</option>
+        </select>
+        <input id="newTags" class="input" placeholder="tags: project, uni" style="flex:1;min-width:160px">
+        <button id="addBtn" class="btn primary">Add Task</button>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div class="filters">
+            <span class="pill active" data-filter="all">All</span>
+            <span class="pill" data-filter="active">Active</span>
+            <span class="pill" data-filter="done">Completed</span>
+            <span class="pill" data-filter="today">Today</span>
+            <span class="pill" data-filter="overdue">Overdue</span>
+          </div>
+          <input id="search" class="input" placeholder="Search title or #tag">
+        </div>
+        <ul id="list"></ul>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div style="font-weight:700">Quick Notes</div>
+          <div class="muted">Not saved to file; stays in this browser</div>
+        </div>
+        <textarea id="notes" placeholder="Jot ideas, links, or scratch tasks…"></textarea>
+      </div>
+    </section>
+
+    <div class="footer">
+      <div>Tip: press <span class="kbd">Enter</span> to add a task, <span class="kbd">/</span> to focus search, <span class="kbd">E</span> to edit selected.</div>
+      <div class="muted">© 2025 — Local-first. No tracking. Built with vanilla JS.</div>
+    </div>
+  </div>
+
+  <!-- AI Planner Modal (simple prompt-to-plan heuristic) -->
+  <dialog id="aiModal" style="border:none;border-radius:16px;padding:0;max-width:720px;width:96%">
+    <div class="card" style="border:none;border-radius:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div style="font-weight:800;font-size:18px">✨ AI Planner</div>
+        <button id="closeAI" class="btn ghost">Close</button>
+      </div>
+      <div class="muted" style="margin-bottom:10px">Describe your goal. The on‑device planner will break it into actionable tasks (no internet needed).</div>
+      <textarea id="aiPrompt" placeholder="e.g., Build a portfolio website and apply to three SDE intern roles next week"></textarea>
+      <div class="row" style="justify-content:flex-end;margin-top:10px">
+        <button id="aiSuggest" class="btn alt">Generate Plan</button>
+        <button id="aiAddAll" class="btn primary" disabled>Add All to To‑Do</button>
+      </div>
+      <ul id="aiSuggested" style="margin-top:10px"></ul>
+    </div>
+  </dialog>
+
+  <script>
+    // ----- tiny state & utils -----
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+    const uid = () => Math.random().toString(36).slice(2,9);
+    const todayStr = () => new Date().toISOString().slice(0,10);
+    const fmtDate = (d) => d ? new Date(d).toLocaleDateString() : "—";
+
+    let state = JSON.parse(localStorage.getItem("aitodo:v1") || '{"tasks":[],"notes":""}');
+    const save = () => localStorage.setItem("aitodo:v1", JSON.stringify(state));
+
+    // ----- rendering -----
+    const listEl = $("#list");
+    function render(){
+      listEl.innerHTML = "";
+      const q = $("#search").value.trim().toLowerCase();
+      const activeFilter = $(".pill.active").dataset.filter;
+      const tasks = state.tasks.filter(t => {
+        const matches = t.title.toLowerCase().includes(q) || (t.tags||[]).some(tag => ("#"+tag).includes(q) || tag.includes(q.replace("#","")));
+        const due = t.due ? new Date(t.due) : null;
+        const isToday = due && due.toDateString() === new Date().toDateString();
+        const overdue = due && (new Date() - due > 24*3600*1000) && !t.done;
+        const filters = {
+          all: true,
+          active: !t.done,
+          done: t.done,
+          today: isToday,
+          overdue: overdue
+        };
+        return matches && (filters[activeFilter] ?? true);
+      }).sort((a,b)=>{
+        // prioritize: not done, due soonest, high priority
+        const doneDiff = (a.done===b.done)?0:(a.done?1:-1);
+        if(doneDiff!==0) return doneDiff;
+        const ad = a.due? new Date(a.due).getTime(): Infinity;
+        const bd = b.due? new Date(b.due).getTime(): Infinity;
+        if(ad!==bd) return ad-bd;
+        const pr = {high:0, normal:1, low:2};
+        return pr[a.priority]-pr[b.priority];
+      });
+
+      for(const t of tasks){
+        const li = document.createElement("li");
+        li.className = "task" + (t.done? " done": "");
+        li.innerHTML = `
+          <input type="checkbox" ${t.done?"checked":""} aria-label="done">
+          <div>
+            <div class="title" contenteditable="true"></div>
+            <div class="meta">
+              <span class="chip">Due: ${fmtDate(t.due)}</span>
+              <span class="chip">Priority: ${t.priority}</span>
+              ${(t.tags||[]).map(tag=>`<span class="chip">#${tag}</span>`).join("")}
+              ${t.createdAt ? `<span class="chip">Added: ${new Date(t.createdAt).toLocaleDateString()}</span>`:""}
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn ghost editBtn" title="Edit">✏️</button>
+            <button class="btn warn snoozeBtn" title="Snooze 1 day">⏰</button>
+            <button class="btn danger delBtn" title="Delete">🗑️</button>
+          </div>
+        `;
+        const [chk, titleDiv, editBtn, snoozeBtn, delBtn] = [
+          li.querySelector('input[type="checkbox"]'),
+          li.querySelector('.title'),
+          li.querySelector('.editBtn'),
+          li.querySelector('.snoozeBtn'),
+          li.querySelector('.delBtn')
+        ];
+        titleDiv.textContent = t.title;
+
+        chk.addEventListener('change', ()=>{ t.done = chk.checked; save(); render(); });
+        titleDiv.addEventListener('input', ()=>{ t.title = titleDiv.textContent.trim(); save(); });
+        editBtn.addEventListener('click', ()=> editTask(t));
+        snoozeBtn.addEventListener('click', ()=>{ 
+          if(t.due){ 
+            const d = new Date(t.due); d.setDate(d.getDate()+1); t.due = d.toISOString().slice(0,10);
+          } else { t.due = todayStr(); }
+          save(); render();
+        });
+        delBtn.addEventListener('click', ()=>{
+          state.tasks = state.tasks.filter(x=>x.id!==t.id); save(); render();
+        });
+
+        listEl.appendChild(li);
+      }
+      $("#notes").value = state.notes || "";
+    }
+
+    function editTask(t){
+      const title = prompt("Edit title:", t.title) || t.title;
+      const due = prompt("Edit due date (YYYY-MM-DD) or leave blank:", t.due || "") || t.due || "";
+      const pr = prompt("Priority (high, normal, low):", t.priority) || t.priority;
+      const tags = prompt("Comma‑separated tags:", (t.tags||[]).join(", ")) || (t.tags||[]).join(", ");
+      Object.assign(t, {title, due: due || null, priority: pr, tags: tags.split(",").map(s=>s.trim()).filter(Boolean)});
+      save(); render();
+    }
+
+    // ----- add task -----
+    function addTaskFromInputs(){
+      const title = $("#newTitle").value.trim();
+      if(!title) return;
+      const t = {
+        id: uid(),
+        title,
+        due: $("#newDue").value || null,
+        priority: $("#newPriority").value || "normal",
+        tags: $("#newTags").value.split(",").map(s=>s.trim()).filter(Boolean),
+        createdAt: Date.now(),
+        done:false
+      };
+      state.tasks.push(t);
+      save(); render();
+      $("#newTitle").value=""; $("#newTags").value=""; $("#newDue").value="";
+      $("#newPriority").value="normal";
+      $("#newTitle").focus();
+    }
+
+    $("#addBtn").addEventListener("click", addTaskFromInputs);
+    $("#newTitle").addEventListener("keydown", e=>{ if(e.key==="Enter"){ addTaskFromInputs(); }});
+    $("#search").addEventListener("keydown", e=>{ if(e.key==="/"){ e.preventDefault(); }});
+
+    // shortcuts
+    document.addEventListener("keydown", e=>{
+      if(e.key === "/"){ e.preventDefault(); $("#search").focus(); }
+    });
+
+    // filters
+    $$(".pill").forEach(p=>p.addEventListener("click", ()=>{
+      $$(".pill").forEach(x=>x.classList.remove("active"));
+      p.classList.add("active"); render();
+    }));
+
+    // notes
+    $("#notes").addEventListener("input", ()=>{ state.notes = $("#notes").value; save(); });
+
+    // export/import/clear
+    $("#exportBtn").addEventListener("click", ()=>{
+      const blob = new Blob([JSON.stringify(state,null,2)], {type:"application/json"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "ai-todo-backup.json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    $("#importFile").addEventListener("change", (e)=>{
+      const file = e.target.files[0]; if(!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev)=>{
+        try{
+          const data = JSON.parse(ev.target.result);
+          if(!data.tasks) throw new Error("Invalid file");
+          state = data; save(); render();
+        }catch(err){ alert("Import failed: " + err.message); }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+    $("#clearAllBtn").addEventListener("click", ()=>{
+      if(confirm("This will delete all tasks and notes from this browser. Continue?")){
+        state = {tasks:[], notes:""}; save(); render();
+      }
+    });
+
+    // ----- AI planner (heuristic, offline) -----
+    const aiModal = $("#aiModal");
+    $("#aiPlannerBtn").addEventListener("click", ()=> aiModal.showModal());
+    $("#closeAI").addEventListener("click", ()=> aiModal.close());
+
+    function heuristicPlan(prompt){
+      // super-light "AI": extract time hints, categories, and generate a plan.
+      const p = (prompt||"").toLowerCase();
+      const days = /(\d+)\s*(day|days|d)/.exec(p)?.[1] || null;
+      const weeks = /(\d+)\s*(week|weeks|w)/.exec(p)?.[1] || null;
+      const horizon = weeks ? Number(weeks)*7 : (days ? Number(days) : 7);
+      const today = new Date();
+      const tasks = [];
+      const push = (title, offset, pr="normal", tags=[])=>{
+        const d = new Date(today); d.setDate(d.getDate()+offset);
+        tasks.push({title, due: d.toISOString().slice(0,10), priority: pr, tags});
+      };
+
+      // generic plan scaffold
+      push("Define scope & success criteria", 0, "high", ["planning"]);
+      push("Break down work into tasks (backlog)", 0, "normal", ["planning"]);
+      push("Set up repo & README", 0, "normal", ["dev"]);
+      push("Create MVP checklist", 1, "high", ["planning"]);
+
+      // detect keywords
+      const map = [
+        {k:"portfolio", items:[
+          ["Draft site structure (Home/Work/About/Contact)",1,"high",["portfolio"]],
+          ["Implement projects page",2,"normal",["portfolio","dev"]],
+          ["Polish styling & responsiveness",3,"normal",["ui"]],
+          ["Ship v1 & share link",4,"high",["launch"]],
+        ]},
+        {k:"resume", items:[
+          ["Update experience & metrics",1,"high",["career"]],
+          ["Tailor for target roles",2,"normal",["career"]],
+          ["Export PDF & share",3,"normal",["career"]],
+        ]},
+        {k:"intern", items:[
+          ["Shortlist 10 companies",1,"high",["career"]],
+          ["Write 2 custom cover letters",2,"normal",["career","writing"]],
+          ["Apply & track responses",3,"high",["career"]],
+        ]},
+        {k:"study", items:[
+          ["Collect syllabus & materials",1,"high",["study"]],
+          ["Daily 2-hour focused blocks",2,"normal",["study"]],
+          ["Revise & practice problems",3,"high",["study"]],
+        ]},
+        {k:"bug" , items:[
+          ["Reproduce issue & write minimal case",1,"high",["debug"]],
+          ["Add tests, fix, and verify",2,"high",["debug"]],
+        ]}
+      ];
+      for(const m of map){
+        if(p.includes(m.k)){ m.items.forEach(([t,o,pr,tags])=>push(t,o,pr,tags)); }
+      }
+
+      // end milestone
+      push("Review outcomes & next steps", Math.min(horizon, 7), "normal", ["retro"]);
+      return tasks;
+    }
+
+    $("#aiSuggest").addEventListener("click", ()=>{
+      const prompt = $("#aiPrompt").value.trim();
+      const plan = heuristicPlan(prompt);
+      const list = $("#aiSuggested");
+      list.innerHTML = "";
+      plan.forEach(t=>{
+        const li = document.createElement("li");
+        li.className = "task";
+        li.innerHTML = `
+          <div style="grid-column:1 / span 2">
+            <div class="title">${t.title}</div>
+            <div class="meta">
+              <span class="chip">Due: ${fmtDate(t.due)}</span>
+              <span class="chip">Priority: ${t.priority}</span>
+              ${(t.tags||[]).map(tag=>`<span class="chip">#${tag}</span>`).join("")}
+            </div>
+          </div>`;
+        li.dataset.payload = JSON.stringify(t);
+        list.appendChild(li);
+      });
+      $("#aiAddAll").disabled = plan.length===0;
+    });
+
+    $("#aiAddAll").addEventListener("click", ()=>{
+      $$("#aiSuggested li").forEach(li=>{
+        const t = JSON.parse(li.dataset.payload);
+        state.tasks.push({ id: uid(), done:false, createdAt: Date.now(), ...t });
+      });
+      save(); render(); $("#aiModal").close();
+    });
+
+    // initial
+    render();
+  </script>
+</body>
+</html>
